@@ -77,6 +77,8 @@ function List(): ReactElement {
 }
 
 function App(): ReactElement {
+  const [subfolder, setSubfolder] = useState(false);
+
   const buttons: Record<
     Button,
     { text: string; style: string; onClick?: () => void }
@@ -103,6 +105,7 @@ function App(): ReactElement {
           if (list.length > 0)
             sendMessage("transport:save", {
               illusts: list,
+              subfolder,
             });
           else alert("no illusts to be downloaded");
         }
@@ -118,7 +121,13 @@ function App(): ReactElement {
   return (
     <>
       <div class="form-check my-1">
-        <input class="form-checkbox-input" type="checkbox" id="subfolders" />
+        <input
+          class="form-checkbox-input"
+          type="checkbox"
+          id="subfolders"
+          checked={subfolder}
+          onChange={(ev) => setSubfolder(ev.currentTarget.checked)}
+        />
         <label class="form-checkbox-label" for="subfolders">
           Put artworks in subfolders
         </label>

@@ -37,6 +37,8 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 chrome.runtime.onStartup.addListener(() => chrome.storage.local.clear());
 
+const namePattern = /([0-9]+)_p([0-9]+)(\..*)/;
+
 registerListener(
   "transport:download",
   async (payload) => {
@@ -47,12 +49,17 @@ registerListener(
     }
     const zip = new JSZip();
 
+    const numWidth = String(parseResult.right.body.length - 1).length;
+
     await Promise.all(
       parseResult.right.body.map(async ({ urls }) => {
         const url = new URL(urls.original);
         const resp = await fetch(url);
-        if (resp.status === 200)
-          zip.file(basename(url.pathname), await resp.blob());
+        let name = basename(url.pathname);
+        const m = namePattern.exec(name);
+        if (m) name = `${m[1]}_p${m[2].padStart(numWidth, "0")}${m[3]}`;
+
+        if (resp.status === 200) zip.file(name, await resp.blob());
         else throw new Error("download failed");
       })
     );
@@ -66,11 +73,16 @@ registerListener("transport:save", async ({ illusts, ...options }) => {
   const zip = new JSZip();
   await Promise.all(
     illusts.flatMap(({ illustId, artworksInfo }) => {
+      const numWidth = String(artworksInfo.length - 1).length;
+
       return artworksInfo.map(async ({ urls }) => {
         const url = new URL(urls.original);
         const resp = await fetch(url);
         if (resp.status === 200) {
-          const name = basename(url.pathname);
+          let name = basename(url.pathname);
+          const m = namePattern.exec(name);
+          if (m) name = `${m[1]}_p${m[2].padStart(numWidth, "0")}${m[3]}`;
+
           zip.file(
             options.subfolder ? [illustId, name].join("/") : name,
             await resp.blob()
