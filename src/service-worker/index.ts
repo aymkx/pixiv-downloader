@@ -2,8 +2,10 @@ import JSZip from "jszip";
 
 import { IllustPages } from "../common/transport";
 import { registerListener } from "../common/chrome";
-import { basename } from "../common/util";
+import { basename, Semaphore } from "../common/util";
 import { contextMenusProperties } from "../common/contextMenus";
+
+const REQUEST_THROTTLING = 10;
 
 function downloadZip(zip: JSZip, filename: string) {
   const reader = new FileReader();
@@ -71,13 +73,17 @@ registerListener(
 
 registerListener("transport:save", async ({ illusts, ...options }) => {
   const zip = new JSZip();
+  const semaphore = new Semaphore(REQUEST_THROTTLING);
   await Promise.all(
     illusts.flatMap(({ illustId, artworksInfo }) => {
       const numWidth = String(artworksInfo.length - 1).length;
 
       return artworksInfo.map(async ({ urls }) => {
         const url = new URL(urls.original);
-        const resp = await fetch(url);
+        const resp = await semaphore
+          .acquire()
+          .then(() => fetch(url))
+          .finally(() => semaphore.release());
         if (resp.status === 200) {
           let name = basename(url.pathname);
           const m = namePattern.exec(name);

@@ -25,3 +25,28 @@ export function validateIllustUrl(url: string | URL) {
 
   return !isNaN(num) && num > 0;
 }
+
+export class Semaphore {
+  #count: number;
+  #queue: (() => void)[];
+
+  constructor(count: number) {
+    this.#count = count;
+    this.#queue = [];
+  }
+
+  async acquire(): Promise<void> {
+    if (this.#count > 0) {
+      this.#count--;
+      return Promise.resolve();
+    } else {
+      return new Promise((resolve) => {
+        this.#queue.push(resolve);
+      });
+    }
+  }
+
+  release(): void {
+    this.#queue.length > 0 ? this.#queue.shift()?.() : this.#count++;
+  }
+}
