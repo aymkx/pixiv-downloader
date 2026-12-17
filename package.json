@@ -15,18 +15,21 @@
     "preact/jsx-dev-runtime": "preact/jsx-runtime"
   },
   "devDependencies": {
-    "@parcel/config-webextension": "^2.14.4",
-    "@tailwindcss/postcss": "^4.1.5",
-    "@types/bootstrap": "^5.2.10",
-    "@types/chrome": "^0.0.317",
-    "bootstrap": "^5.3.5",
+    "@parcel/config-webextension": "^2.16.4",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/bootstrap": "^5.2.11",
+    "@types/chrome": "^0.3.10",
+    "bootstrap": "^5.3.9",
     "buffer": "^6.0.3",
     "io-ts": "^2.2.22",
-    "jszip": "^3.10.1",
-    "parcel": "^2.14.4",
-    "preact": "^10.26.5",
+    "jszip": "^3.10.2",
+    "parcel": "^2.16.4",
+    "preact": "^11.3.0",
     "process": "^0.11.10",
-    "tailwindcss": "^4.1.5",
-    "typescript": "^5.8.3"
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "@lezer/lr": "1.4.13"
   }
 }

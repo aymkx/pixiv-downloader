@@ -3,10 +3,9 @@
     "compilerOptions": {
         "jsx": "react-jsx",
         "jsxImportSource": "preact",
-        "lib": ["ES2024", "DOM"],
+        "lib": ["ESNext", "DOM"],
         "paths": {
             "*": ["../../node_modules/*"],
-            "bootstrap": ["../../node_modules/bootstrap/index"]
         },
     },
 }

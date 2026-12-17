@@ -5,7 +5,7 @@ const contextMenus = ["add"] as const;
 type ContextMenus = (typeof contextMenus)[number];
 
 export const contextMenusProperties: Partial<
-  Record<ContextMenus, Omit<chrome.contextMenus.CreateProperties, "id">>
+  Record<ContextMenus, Omit<chrome.contextMenus.CreateProperties & { type?: chrome.contextMenus.ItemType }, "id">>
 > = {
   add: {
     title: "Add this illust to download list",
