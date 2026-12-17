@@ -26,27 +26,136 @@ export function validateIllustUrl(url: string | URL) {
   return !isNaN(num) && num > 0;
 }
 
-export class Semaphore {
-  #count: number;
-  #queue: (() => void)[];
+interface LinkedListNode<T> {
+  next?: LinkedListNode<T>;
+  value: T;
+}
 
-  constructor(count: number) {
-    this.#count = count;
-    this.#queue = [];
+class Queue<T> {
+  #first?: LinkedListNode<T>;
+  #last?: LinkedListNode<T>;
+  #length: number = 0;
+
+  push(a: T) {
+    const node = { value: a };
+    if (this.#last) this.#last.next = node;
+    else this.#first = node;
+    this.#last = node;
+    this.#length++;
   }
 
-  async acquire(): Promise<void> {
+  popfirst() {
+    if (this.#first) {
+      const { value } = this.#first;
+      this.#first =
+        this.#first === this.#last
+          ? (this.#last = undefined)
+          : this.#first.next;
+      this.#length--;
+      return { value };
+    }
+  }
+
+  shift() {
+    return this.popfirst()?.value;
+  }
+
+  get length() {
+    return this.#length;
+  }
+}
+
+class Token<F extends () => unknown = () => void> {
+  #released = false;
+  #onRelease: F;
+  constructor(onRelease: F) {
+    this.#onRelease = onRelease;
+  }
+
+  release() {
+    if (!this.#released) {
+      this.#released = true;
+      return this.#onRelease();
+    }
+  }
+}
+
+type Resolver<T = void> = (value: T | PromiseLike<T>) => void;
+class QueuedMutex<
+  Q extends {
+    push: (a: Resolver) => unknown;
+    shift: () => Resolver | undefined;
+  },
+> {
+  #locked: boolean = false;
+  #queue: Q;
+
+  constructor(queueConstructor: { new (): Q }) {
+    this.#queue = new queueConstructor();
+  }
+
+  async lock(timeout?: number): Promise<Token> {
+    const token = new Token(() => this.#unlock());
+
+    if (this.#locked) {
+      return new Promise((resolve, reject) => {
+        if (typeof timeout === "number")
+          setTimeout(reject, timeout, new Error("Acquiring lock timeout."));
+        this.#queue.push(() => resolve(token));
+      });
+    } else {
+      this.#locked = true;
+      return Promise.resolve(token);
+    }
+  }
+
+  #unlock() {
+    this.#locked = false;
+    this.#queue.shift()?.();
+  }
+}
+
+class Mutex extends QueuedMutex<Queue<Resolver>> {
+  constructor() {
+    super(Queue);
+  }
+}
+
+export class Semaphore {
+  #lock = new Mutex();
+  #count: number;
+  #queue = new Queue<Resolver>();
+
+  constructor(count: number) {
+    if (Number.isInteger(count) && count > 0) this.#count = count;
+    else throw new Error("count must be an integer larger than 0");
+  }
+
+  async acquire(): Promise<Token> {
+    const token = new Token(() => this.#release());
+    const lock = await this.#lock.lock();
     if (this.#count > 0) {
       this.#count--;
-      return Promise.resolve();
+      lock.release();
+      return Promise.resolve(token);
     } else {
       return new Promise((resolve) => {
-        this.#queue.push(resolve);
+        this.#queue.push(() => resolve(token));
+        lock.release();
       });
     }
   }
 
-  release(): void {
-    this.#queue.length > 0 ? this.#queue.shift()?.() : this.#count++;
+  #release(): void {
+    this.#lock.lock().then((lock) => {
+      const next = this.#queue.shift();
+      if (next) {
+        lock.release();
+        next();
+      } else {
+        this.#count++;
+        lock.release();
+      }
+    });
   }
 }

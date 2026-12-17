@@ -80,10 +80,8 @@ registerListener("transport:save", async ({ illusts, ...options }) => {
 
       return artworksInfo.map(async ({ urls }) => {
         const url = new URL(urls.original);
-        const resp = await semaphore
-          .acquire()
-          .then(() => fetch(url))
-          .finally(() => semaphore.release());
+        const token = await semaphore.acquire();
+        const resp = await fetch(url).finally(() => token.release());
         if (resp.status === 200) {
           let name = basename(url.pathname);
           const m = namePattern.exec(name);
