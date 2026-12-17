@@ -13,6 +13,7 @@ type MessageFormatMap = ExactKeys<
     "transport:save": {
       illusts: {
         illustId: string;
+        title: string;
         artworksInfo: t.TypeOf<typeof IllustPages.props.body>;
       }[];
       subfolder?: boolean;

@@ -7,28 +7,40 @@ import { contextMenusProperties } from "../common/contextMenus";
 
 const REQUEST_THROTTLING = 10;
 
-function downloadZip(zip: JSZip, filename: string) {
-  const reader = new FileReader();
+function asyncReadAsDataURL(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onabort = reject;
+    reader.onload = () =>
+      typeof reader.result == "string" ? resolve(reader.result) : reject();
 
-  zip
-    .generateAsync({ type: "blob" })
-    // URL.createObjectURL() is not available in service workers.
-    .then((blob) => reader.readAsDataURL(blob));
+    reader.readAsDataURL(blob);
+  });
+}
 
-  const onLoadend = () => {
-    if (reader.readyState === reader.DONE && typeof reader.result === "string")
-      chrome.downloads.download({
-        url: reader.result,
+async function downloadZip(zip: JSZip, filename: string) {
+  const blob = await zip.generateAsync({ type: "blob" });
+  if (blob.size < 1000 * 1000 * 400) {
+    try {
+      await chrome.downloads.download({
+        url: await asyncReadAsDataURL(blob),
         filename,
-        saveAs: true,
       });
-  };
-  reader.addEventListener("loadend", onLoadend);
+      return;
+    } catch {
+      console.log(blob);
+    }
+  }
+
+  await navigator.storage
+    .getDirectory()
+    .then((root) => root.getFileHandle(filename, { create: true }))
+    .then((handle) => handle.createWritable())
+    .then((writable) => blob.stream().pipeTo(writable));
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.storage.local.clear();
-
   Object.entries(contextMenusProperties).map(([k, v]) =>
     chrome.contextMenus.create({
       ...v,
@@ -37,9 +49,8 @@ chrome.runtime.onInstalled.addListener(() => {
     })
   );
 });
-chrome.runtime.onStartup.addListener(() => chrome.storage.local.clear());
 
-const namePattern = /([0-9]+)_p([0-9]+)(\..*)/;
+const namePattern = /^([0-9]+(?<!\W|_))(.*)_p([0-9]+)(\.\w+)$/;
 
 registerListener(
   "transport:download",
@@ -59,14 +70,14 @@ registerListener(
         const resp = await fetch(url);
         let name = basename(url.pathname);
         const m = namePattern.exec(name);
-        if (m) name = `${m[1]}_p${m[2].padStart(numWidth, "0")}${m[3]}`;
+        if (m) name = `${m[1]}${m[2]}_p${m[3].padStart(numWidth, "0")}${m[4]}`;
 
         if (resp.status === 200) zip.file(name, await resp.blob());
         else throw new Error("download failed");
       })
     );
 
-    downloadZip(zip, `${illustId}.zip`);
+    await downloadZip(zip, `${illustId}.zip`);
   },
   (sender) => sender.tab !== undefined
 );
@@ -75,7 +86,7 @@ registerListener("transport:save", async ({ illusts, ...options }) => {
   const zip = new JSZip();
   const semaphore = new Semaphore(REQUEST_THROTTLING);
   await Promise.all(
-    illusts.flatMap(({ illustId, artworksInfo }) => {
+    illusts.flatMap(({ illustId, title, artworksInfo }) => {
       const numWidth = String(artworksInfo.length - 1).length;
 
       return artworksInfo.map(async ({ urls }) => {
@@ -85,10 +96,15 @@ registerListener("transport:save", async ({ illusts, ...options }) => {
         if (resp.status === 200) {
           let name = basename(url.pathname);
           const m = namePattern.exec(name);
-          if (m) name = `${m[1]}_p${m[2].padStart(numWidth, "0")}${m[3]}`;
+          if (m)
+            name = `${m[1]}${m[2]}_p${m[3].padStart(numWidth, "0")}${m[4]}`;
 
           zip.file(
-            options.subfolder ? [illustId, name].join("/") : name,
+            options.subfolder
+              ? [`${illustId}_${title.replaceAll("[ /!:]", "_")}`, name].join(
+                  "/",
+                )
+              : name,
             await resp.blob()
           );
         } else throw new Error(`download image failed: ${urls.original}`);
@@ -96,7 +112,7 @@ registerListener("transport:save", async ({ illusts, ...options }) => {
     })
   );
 
-  downloadZip(zip, "out.zip");
+  await downloadZip(zip, "out.zip");
 });
 
 Object.entries(contextMenusProperties).map(([k, v]) => {

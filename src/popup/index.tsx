@@ -77,7 +77,7 @@ function List(): ReactElement {
 }
 
 function App(): ReactElement {
-  const [subfolder, setSubfolder] = useState(false);
+  const [subfolder, setSubfolder] = useState(true);
 
   const buttons: Record<
     Button,
@@ -100,6 +100,7 @@ function App(): ReactElement {
             .filter(([_, v]) => !Boolean(v.properties.omit))
             .map(([k, v]) => ({
               illustId: k,
+              title: v.info.title,
               artworksInfo: v.artworks,
             }));
           if (list.length > 0)
@@ -114,7 +115,14 @@ function App(): ReactElement {
     clear: {
       text: "Clear",
       style: "outline-secondary",
-      onClick: clearStoredIllusts,
+      onClick: () => {
+        navigator.storage.getDirectory().then(async (root) => {
+          for await (const [name, handle] of root.entries())
+            if (handle.kind === "file" && name === "out.zip")
+              root.removeEntry(name);
+        });
+        clearStoredIllusts();
+      },
     },
   } as const;
 
@@ -149,4 +157,16 @@ function App(): ReactElement {
 document.addEventListener("DOMContentLoaded", () => {
   const root = document.getElementById("app")!;
   render(<App />, root);
+
+  navigator.storage.getDirectory().then(async (root) => {
+    for await (const [name, handle] of root.entries()) {
+      if (handle.kind === "file" && name === "out.zip") {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(await handle.getFile());
+        a.download = name;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+    }
+  });
 });
