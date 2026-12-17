@@ -83,6 +83,10 @@ registerListener(
 );
 
 registerListener("transport:save", async ({ illusts, ...options }) => {
+  const localNow = new Date(
+    Date.now() - new Date().getTimezoneOffset() * 60 * 1000,
+  );
+  (JSZip as unknown as { defaults: { date: Date } }).defaults.date = localNow;
   const zip = new JSZip();
   const semaphore = new Semaphore(REQUEST_THROTTLING);
   await Promise.all(
