@@ -14,24 +14,24 @@ import {
   setIllustPropertiesInStore,
 } from "../common/chrome";
 
-function Button({
+const Button = ({
   variant,
   ...props
-}: { variant: string } & ButtonHTMLAttributes): ReactElement {
-  return (
-    <button
-      type="button"
-      class={["btn", `btn-${variant}`, "text-nowrap", "mx-1"].join(" ")}
-      {...props}
-    >
-      {props.children}
-    </button>
-  );
-}
+}: { variant: string } & ButtonHTMLAttributes) => (
+  <button
+    type="button"
+    class={["btn", `btn-${variant}`, "text-nowrap", "mx-1"].join(" ")}
+    {...props}
+  >
+    {props.children}
+  </button>
+);
+
+const subfolderCheckboxId = "subfolders";
 
 const checkboxId = (illustId: string) => `checkbox-${illustId}`;
 
-function List(): ReactElement {
+const List = () => {
   const [state, setState] = useState<
     ReturnType<typeof getIllustsInStore> extends Promise<infer R> ? R : never
   >({});
@@ -74,11 +74,35 @@ function List(): ReactElement {
         })}
     </ul>
   );
-}
+};
 
-function App(): ReactElement {
-  const [subfolder, setSubfolder] = useState(true);
+const SubfolderCheckbox = () => {
+  const [subfolders, setSubfolders] = useState(true);
+  chrome.storage.local
+    .get<{ subfolders?: boolean }>()
+    .then(({ subfolders: b }) => {
+      if (b !== undefined && b !== subfolders) setSubfolders(b);
+    });
 
+  return (
+    <div class="form-check">
+      <input
+        class="form-checkbox-input"
+        type="checkbox"
+        id={subfolderCheckboxId}
+        checked={subfolders}
+        onChange={(ev) =>
+          chrome.storage.local.set({ subfolders: ev.currentTarget.checked })
+        }
+      />
+      <label class="form-checkbox-label" for={subfolderCheckboxId}>
+        Put artworks in subfolders
+      </label>
+    </div>
+  );
+};
+
+const Buttons = () => {
   const buttons: Record<
     Button,
     { text: string; style: string; onClick?: () => void }
@@ -106,7 +130,11 @@ function App(): ReactElement {
           if (list.length > 0)
             sendMessage("transport:save", {
               illusts: list,
-              subfolder,
+              subfolder: !!(
+                (document.getElementById(subfolderCheckboxId) ?? {}) as {
+                  checked?: boolean;
+                }
+              ).checked,
             });
           else alert("no illusts to be downloaded");
         }
@@ -127,32 +155,27 @@ function App(): ReactElement {
   } as const;
 
   return (
-    <>
-      <div class="form-check my-1">
-        <input
-          class="form-checkbox-input"
-          type="checkbox"
-          id="subfolders"
-          checked={subfolder}
-          onChange={(ev) => setSubfolder(ev.currentTarget.checked)}
-        />
-        <label class="form-checkbox-label" for="subfolders">
-          Put artworks in subfolders
-        </label>
-      </div>
-      <div class="my-1">
-        <List />
-      </div>
-      <div class="flex">
-        {Object.entries(buttons).map(([_, v]) => (
-          <Button variant={v.style} onClick={v.onClick}>
-            {v.text}
-          </Button>
-        ))}
-      </div>
-    </>
+    <div class="flex">
+      {Object.entries(buttons).map(([_, v]) => (
+        <Button variant={v.style} onClick={v.onClick}>
+          {v.text}
+        </Button>
+      ))}
+    </div>
   );
-}
+};
+
+const App = () => (
+  <>
+    <div class="my-1">
+      <SubfolderCheckbox />
+    </div>
+    <div class="my-2">
+      <List />
+    </div>
+    <Buttons />
+  </>
+);
 
 document.addEventListener("DOMContentLoaded", () => {
   const root = document.getElementById("app")!;
