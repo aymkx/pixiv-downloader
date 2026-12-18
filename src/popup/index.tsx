@@ -1,35 +1,32 @@
 import { render } from "preact";
-import {
-  ButtonHTMLAttributes,
-  ReactElement,
-  useEffect,
-  useState,
-} from "preact/compat";
-import { Button, sendCurrentTabAs } from "./popup";
+import { useEffect, useState } from "preact/compat";
 import {
   clearStoredIllusts,
   getIllustsInStore,
   registerChangeHookOfStore,
   sendMessage,
   setIllustPropertiesInStore,
+  getTab,
+  sendMessageToContentScript,
 } from "../common/chrome";
-
-const Button = ({
-  variant,
-  ...props
-}: { variant: string } & ButtonHTMLAttributes) => (
-  <button
-    type="button"
-    class={["btn", `btn-${variant}`, "text-nowrap", "mx-1"].join(" ")}
-    {...props}
-  >
-    {props.children}
-  </button>
-);
+import { basename, validateIllustUrl } from "../common/util";
+import { ContentScriptEvent } from "../content-script/event";
 
 const subfolderCheckboxId = "subfolders";
 
 const checkboxId = (illustId: string) => `checkbox-${illustId}`;
+
+export async function sendCurrentTabAs(event: ContentScriptEvent) {
+  const tab = await getTab();
+  if (tab.id && tab.url) {
+    const url = new URL(tab.url);
+    if (validateIllustUrl(url))
+      sendMessageToContentScript(tab.id, event, {
+        illustId: basename(url.pathname),
+      });
+    else console.info(`The page is not pixiv illust: ${tab.url}`);
+  }
+}
 
 const List = () => {
   const [state, setState] = useState<
@@ -103,16 +100,18 @@ const SubfolderCheckbox = () => {
 };
 
 const Buttons = () => {
-  const buttons: Record<
-    Button,
-    { text: string; style: string; onClick?: () => void }
-  > = {
-    add: {
+  const [buttons, setButtons] = useState<
+    ({ text: string; style: string } & (
+      | { anchor?: false; onClick?: () => void }
+      | { anchor: true; href: string; download: string }
+    ))[]
+  >([
+    {
       text: "Add this artworks",
       style: "outline-primary",
       onClick: () => sendCurrentTabAs("add"),
     },
-    download: {
+    {
       text: "Download",
       style: "primary",
       onClick: async () => {
@@ -140,27 +139,68 @@ const Buttons = () => {
         }
       },
     },
-    clear: {
+    {
       text: "Clear",
       style: "outline-secondary",
       onClick: () => {
         navigator.storage.getDirectory().then(async (root) => {
           for await (const [name, handle] of root.entries())
-            if (handle.kind === "file" && name === "out.zip")
+            if (handle.kind === "file" && name.endsWith(".zip"))
               root.removeEntry(name);
         });
         clearStoredIllusts();
       },
     },
-  } as const;
+  ]);
+
+  navigator.storage.getDirectory().then(async (root) => {
+    const save = "Save downloaded";
+
+    const handle = (await Array.fromAsync(root.entries()))
+      .filter(([_, handle]) => handle.kind === "file")
+      .pop()?.[1];
+
+    if (handle === undefined || buttons.at(-1)?.text === save) return;
+    const file = await (handle as FileSystemFileHandle).getFile();
+
+    const url = URL.createObjectURL(file);
+    setButtons([
+      ...buttons,
+      {
+        text: save,
+        style: "secondary",
+        href: url,
+        download: file.name,
+        anchor: true,
+      },
+    ]);
+    document.addEventListener("visibilitychange", () =>
+      URL.revokeObjectURL(url),
+    );
+  });
 
   return (
     <div class="flex">
-      {Object.entries(buttons).map(([_, v]) => (
-        <Button variant={v.style} onClick={v.onClick}>
-          {v.text}
-        </Button>
-      ))}
+      {Object.entries(buttons).map(([_, v]) =>
+        v.anchor ? (
+          <a
+            type="button"
+            class={["btn", `btn-${v.style}`, "text-nowrap", "mx-1"].join(" ")}
+            href={v.href}
+            download={v.download}
+          >
+            {v.text}
+          </a>
+        ) : (
+          <button
+            type="button"
+            class={["btn", `btn-${v.style}`, "text-nowrap", "mx-1"].join(" ")}
+            onClick={v.onClick}
+          >
+            {v.text}
+          </button>
+        ),
+      )}
     </div>
   );
 };
@@ -180,16 +220,4 @@ const App = () => (
 document.addEventListener("DOMContentLoaded", () => {
   const root = document.getElementById("app")!;
   render(<App />, root);
-
-  navigator.storage.getDirectory().then(async (root) => {
-    for await (const [name, handle] of root.entries()) {
-      if (handle.kind === "file" && name === "out.zip") {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(await handle.getFile());
-        a.download = name;
-        a.click();
-        URL.revokeObjectURL(a.href);
-      }
-    }
-  });
 });

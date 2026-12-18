@@ -38,6 +38,8 @@ async function downloadZip(zip: JSZip, filename: string) {
     .then((root) => root.getFileHandle(filename, { create: true }))
     .then((handle) => handle.createWritable())
     .then((writable) => blob.stream().pipeTo(writable));
+
+  console.log(`${filename} saved in OPFS`);
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -46,7 +48,7 @@ chrome.runtime.onInstalled.addListener(() => {
       ...v,
       id: k,
       onclick: undefined,
-    })
+    }),
   );
 });
 
@@ -74,12 +76,12 @@ registerListener(
 
         if (resp.status === 200) zip.file(name, await resp.blob());
         else throw new Error("download failed");
-      })
+      }),
     );
 
     await downloadZip(zip, `${illustId}.zip`);
   },
-  (sender) => sender.tab !== undefined
+  (sender) => sender.tab !== undefined,
 );
 
 registerListener("transport:save", async ({ illusts, ...options }) => {
@@ -109,11 +111,11 @@ registerListener("transport:save", async ({ illusts, ...options }) => {
                   "/",
                 )
               : name,
-            await resp.blob()
+            await resp.blob(),
           );
         } else throw new Error(`download image failed: ${urls.original}`);
       });
-    })
+    }),
   );
 
   await downloadZip(zip, "out.zip");
